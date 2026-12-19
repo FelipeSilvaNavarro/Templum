@@ -484,6 +484,8 @@ impl Workspace {
                     Item::Editor(_) => counts.editors += 1,
                     // A Git block of an older Templum: the workspace's Git once it starts.
                     Item::Git(_) => {}
+                    // Images aren't counted on a workspace's card.
+                    Item::Image(_) => {}
                 }
             }
             return counts;
@@ -512,6 +514,7 @@ impl Workspace {
                 Body::Kanban(_) => counts.boards += 1,
                 Body::Checklist(_) => counts.checklists += 1,
                 Body::Editor(_) => counts.editors += 1,
+                Body::Image(_) => {}
                 Body::Mirrored(card) => match card.kind.as_str() {
                     "note" => counts.notes += 1,
                     "kanban" => counts.boards += 1,

@@ -1,5 +1,6 @@
 //! The workspaces: loading, switching, adding, renaming and deleting them, and their index.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -12,6 +13,7 @@ use crate::attachments;
 use crate::automations;
 use crate::board;
 use crate::checklists;
+use crate::images;
 use crate::instructions;
 use crate::notes;
 use crate::prompt;
@@ -177,6 +179,8 @@ impl Workspace {
         }
         // A file that was there but couldn't be read: not a new install, so no welcome.
         let mut damaged = false;
+        // Every canvas read cleanly: only then do they say which images are held.
+        let mut clean = true;
         let (index, no_index) = match self.data_dir.as_deref().map(session::load_index) {
             Some(Loaded::Saved(index)) => (index, false),
             Some(Loaded::Moved { to, why }) => {
@@ -187,6 +191,7 @@ impl Workspace {
                 eprintln!("templum: {message}");
                 show_notification(window, cx, Notification::warning(message));
                 damaged = true;
+                clean = false;
                 (session::Index::first_run(), true)
             }
             Some(Loaded::Unreadable(why)) => {
@@ -197,6 +202,7 @@ impl Workspace {
                 show_notification(window, cx, Notification::error(message));
                 self.index_frozen = true;
                 damaged = true;
+                clean = false;
                 (session::Index::first_run(), true)
             }
             Some(Loaded::Nothing) | None => (session::Index::first_run(), true),
@@ -242,6 +248,7 @@ impl Workspace {
                     eprintln!("templum: {message}");
                     show_notification(window, cx, Notification::warning(message));
                     damaged |= i == 0;
+                    clean = false;
                 }
                 Some(Loaded::Unreadable(why)) => {
                     let message = format!(
@@ -251,6 +258,7 @@ impl Workspace {
                     show_notification(window, cx, Notification::error(message));
                     self.space.frozen = true;
                     damaged |= i == 0;
+                    clean = false;
                 }
                 Some(Loaded::Nothing) | None => {}
             }
@@ -271,6 +279,11 @@ impl Workspace {
         self.active = index.active.min(spaces.len() - 1);
         self.space = spaces.remove(self.active);
         self.others = spaces;
+        if let Some(data) = self.data_dir.as_deref().filter(|_| clean)
+            && let Err(err) = images::sweep(data, &self.image_files())
+        {
+            eprintln!("templum: couldn't delete the images no block shows: {err}");
+        }
         if no_index && !first_saved {
             // A first run: the welcome, whose closing opens the first terminal in the shell
             // picked there. Without a data folder (`--bench`) nothing is kept: no welcome.
@@ -971,6 +984,26 @@ impl Workspace {
     /// Every workspace: the active one, then the hidden ones.
     pub(crate) fn spaces(&self) -> impl Iterator<Item = &Space> {
         std::iter::once(&self.space).chain(&self.others)
+    }
+
+    /// The files of every image block, open or in a stopped workspace's saved canvas.
+    fn image_files(&self) -> HashSet<String> {
+        let open = self
+            .spaces()
+            .flat_map(|s| s.blocks.values())
+            .filter_map(|b| match b {
+                Body::Image(i) => Some(i.file.clone()),
+                _ => None,
+            });
+        let saved = self
+            .spaces()
+            .filter_map(|s| s.saved.as_ref())
+            .flat_map(|saved| &saved.items)
+            .filter_map(|item| match item {
+                session::Item::Image(i) => Some(i.file.clone()),
+                _ => None,
+            });
+        open.chain(saved).collect()
     }
 
     /// The workspace on screen: none on the Home.

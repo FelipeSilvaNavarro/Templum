@@ -856,6 +856,7 @@ impl Workspace {
             Body::Checklist(_) => ("checklist", title(), None),
             Body::Editor(e) => ("editor", title(), Some(e.folder.clone())),
             Body::Mirrored(_) => ("mirrored", title(), None),
+            Body::Image(_) => ("image", title(), None),
         };
         (kind, clean_title(&title), folder)
     }

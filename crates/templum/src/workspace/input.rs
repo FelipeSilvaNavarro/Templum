@@ -186,7 +186,17 @@ impl Workspace {
             .map_or(chrome::min_block_size(self.cell.size), |b| {
                 b.min_size(self.cell.size)
             });
-        self.drag = Gesture::resize_block(&self.space.canvas, id, edges, p, min).map(Drag::Canvas);
+        let image = matches!(self.space.blocks.get(&id), Some(super::Body::Image(_)));
+        self.drag = Gesture::resize_block(&self.space.canvas, id, edges, p, min)
+            // An image keeps its shape.
+            .map(|g| {
+                if image {
+                    g.keeping_ratio(&self.space.canvas)
+                } else {
+                    g
+                }
+            })
+            .map(Drag::Canvas);
         self.placing(&[id]);
     }
 
@@ -774,7 +784,7 @@ impl Workspace {
             }
             // Blocks on the clipboard are pasted on the canvas, unless a field has the keyboard.
             Command::Paste => {
-                if !(self.canvas_has_keys(window) && self.paste_blocks(window, cx)) {
+                if !(self.canvas_has_keys(window) && self.paste_on_canvas(window, cx)) {
                     self.paste_clipboard(window, cx);
                 }
             }
@@ -948,7 +958,7 @@ impl Workspace {
                 } else if secondary(k, "c", macos) {
                     self.copy_blocks(cx)
                 } else if secondary(k, "v", macos) {
-                    self.paste_blocks(window, cx)
+                    self.paste_on_canvas(window, cx)
                 } else {
                     false
                 };

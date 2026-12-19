@@ -396,6 +396,9 @@ with `before`: an item of the checklist it goes just before, or `"end"`, or both
 control) shows a new checklist, named `name` ("Checklist" left out), in a checklist block that shows none; a block
 that shows one keeps it and the call is refused (`add_block` opens a block with a new one).
 
+**Images.** An image pasted on the canvas is a block of kind `image`, titled "Image", in the state's `blocks` and in
+`overview`. `move_block` and `close_block` act on it as on any block; no call makes one or gives its picture.
+
 **Who acts.** A call acts as you: no approval, comments by `you`. Tasks it hands (`delegate`, `open_agent`'s prompt) are
 typed as `[from API · <token name>, task t7]`, and their end, a `wait_for` with `wait: false` and every other notice
 Templum would type into an asker's terminal come as `notice` events. **Tools that wait** (`delegate` with `wait`,

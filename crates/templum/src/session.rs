@@ -567,6 +567,7 @@ pub(crate) enum Item {
     Checklist(ChecklistItem),
     Editor(EditorItem),
     Git(GitItem),
+    Image(ImageItem),
 }
 
 impl Item {
@@ -578,6 +579,7 @@ impl Item {
             Item::Checklist(c) => &mut c.rect,
             Item::Editor(e) => &mut e.rect,
             Item::Git(g) => &mut g.rect,
+            Item::Image(i) => &mut i.rect,
         }
     }
 
@@ -590,6 +592,7 @@ impl Item {
             Item::Checklist(c) => &c.uid,
             Item::Editor(e) => &e.uid,
             Item::Git(g) => &g.uid,
+            Item::Image(i) => &i.uid,
         }
     }
 
@@ -601,6 +604,7 @@ impl Item {
             Item::Checklist(c) => c.uid = uid,
             Item::Editor(e) => e.uid = uid,
             Item::Git(g) => g.uid = uid,
+            Item::Image(i) => i.uid = uid,
         }
     }
 }
@@ -648,6 +652,17 @@ pub(crate) struct ChecklistItem {
     /// Before that too: the tab on screen, by its index in `checklists`.
     #[serde(default, skip_serializing)]
     pub active: usize,
+}
+
+/// An image block (docs/specs/image-blocks.md).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct ImageItem {
+    /// The block's id for agents and wires (docs/specs/connections.md).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub uid: String,
+    pub rect: SavedRect,
+    /// Its file's name in `<data>/images/`.
+    pub file: String,
 }
 
 /// An editor block (docs/specs/cockpit.md, section 7).
@@ -2227,6 +2242,7 @@ mod tests {
                 Item::Checklist(c) => c.rect,
                 Item::Editor(e) => e.rect,
                 Item::Git(g) => g.rect,
+                Item::Image(i) => i.rect,
             })
             .collect();
         assert!(matches!(&saved.items[1], Item::Kanban(k) if k.board == Some(3)));

@@ -23,6 +23,7 @@ knowing. **Welcome** in the settings panel's footer shows it again.
 | Ctrl+scroll, or pinch | Zoom, from 1% to 300%: far out, blocks show their titles, then only their shapes and a terminal's status dot |
 | Drag in a terminal (double-click: word, triple-click: line) | Select text, copied to the clipboard as you let go (Settings ▸ Terminal turns that off) |
 | Right-click empty canvas | Menu: **AI agent ▸** (Claude Code, Codex, Gemini CLI and 17 more) or **Add ▸** Terminal, Kanban board, Note, Checklist or Editor, where you clicked |
+| Ctrl+V (Cmd+V) on the canvas, with an image or image files copied | Puts each image on the canvas, where the pointer is |
 | Right-click a block, card, column, board or workspace tile | Its menu (copy, paste, move to another workspace, edit, stop, delete, close…) |
 | With a drawing tool on, drag the canvas | Draw; Shift keeps lines at 45° and makes squares and circles |
 
@@ -174,6 +175,12 @@ The toolbar's checklist button, or **Add ▸ Checklist** in the canvas menu, put
 tick off, with its progress in the title ("Deploy 2/5"). Checklists are kept app-wide too, and **Checklists…** in the
 canvas menu finds them. An agent wired to one reads it, ticks items as it finishes them and adds new ones. See
 [specs/checklist.md](specs/checklist.md).
+
+## Images
+
+Click the empty canvas and press **Ctrl+V** (**Cmd+V** on macOS) to put a copied image on it: a screenshot, an image from
+a browser or image files copied in a file manager. Resizing keeps its shape. Templum keeps its own copy of the file.
+See [specs/image-blocks.md](specs/image-blocks.md).
 
 ## Fullscreen
 

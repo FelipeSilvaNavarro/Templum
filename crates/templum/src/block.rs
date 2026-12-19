@@ -105,7 +105,11 @@ pub(crate) fn render(
     let font = match body {
         Body::Editor(_) => editor::FONT,
         Body::Note(_) => note::FONT,
-        Body::Terminal(_) | Body::Kanban(_) | Body::Checklist(_) | Body::Mirrored(_) => 0.0,
+        Body::Terminal(_)
+        | Body::Kanban(_)
+        | Body::Checklist(_)
+        | Body::Mirrored(_)
+        | Body::Image(_) => 0.0,
     };
     let settled = if font == 0.0 || (ws.space.flight.is_none() && look.scale == 1.0) {
         z
@@ -152,6 +156,11 @@ pub(crate) fn render(
             }
         }
         Body::Terminal(_) => templum_canvas::block_level(ws.cell.font_size, size, ws.space.rest),
+        // An image has no text to become unreadable: drawn until the block is only its shape.
+        Body::Image(_) => match templum_canvas::block_level(BOARD_FONT, size, ws.space.rest) {
+            Level::Shape => Level::Shape,
+            _ => Level::Full,
+        },
         _ => templum_canvas::block_level(font, size, ws.space.rest),
     };
     // The block worked in (focused, or holding the keyboard: GPUI drops the focus of what isn't
@@ -894,6 +903,8 @@ pub(crate) fn render(
             let sentence = format!("Not mirrored yet: open it on {computer}.");
             el.child(mirrored_card(ws, n, &card.kind, &card.title, &sentence, z))
         }),
+        // An image is drawn fading too: it is only its file.
+        Body::Image(picture) => frame.child(crate::images::body(picture, ui, z)),
         // A fading editor is drawn empty, like a note.
         Body::Editor(e) => frame.when(live, |el| {
             el.child(settled_box(
@@ -1342,6 +1353,7 @@ pub(crate) fn title(ws: &Workspace, body: &Body, _cx: &App) -> SharedString {
         Body::Checklist(c) => c.title(ws),
         Body::Editor(e) => e.title(),
         Body::Mirrored(m) => SharedString::from(m.title.clone()),
+        Body::Image(_) => "Image".into(),
     }
 }
 

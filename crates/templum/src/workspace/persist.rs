@@ -365,6 +365,21 @@ impl Workspace {
                 };
                 Some(self.add_block(rect, Body::Checklist(checklist)))
             }
+            // Its file's name comes from a canvas file or the clipboard: one plain name in the
+            // images folder, nothing that climbs out of it.
+            session::Item::Image(i) => {
+                let rect = clamped_rect(i.rect.into(), crate::images::MIN)?;
+                let data = self.data_dir.as_deref()?;
+                if !crate::attachments::plain_name(&i.file) {
+                    return None;
+                }
+                let path = crate::images::dir(data).join(&i.file);
+                let picture = crate::images::Picture {
+                    file: i.file.clone(),
+                    path,
+                };
+                Some(self.add_block(rect, Body::Image(picture)))
+            }
             // An older Templum's Git block: the workspace's Git, unless it has one.
             session::Item::Git(g) => {
                 if self.space.git.is_none() {

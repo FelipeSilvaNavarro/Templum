@@ -325,6 +325,21 @@ From batches 3 and 4 (line numbers of `development` at 5046612).
   out), so it is a few pixels and its prompt can't be seen. Fix: `show` flies to at least 25% when the new block
   would be drawn below the Silhouette level.
 
+## Image blocks
+
+- [ ] **An image copied with words beside it doesn't paste on Wayland.** gpui-fast-linux 0.1.8
+  (`wayland/clipboard.rs`, `read`) reads text first and then never looks for an image, so an app that offers both gives
+  only its words, and Ctrl+V on the canvas does nothing. Fix: upstream, return both entries; `images::pasted` would then
+  need to choose the image on the canvas.
+- [ ] **A closed image stays decoded until Templum quits.** GPUI keeps each `img(path)` in its asset cache
+  (`crates/templum/src/images.rs`, `body`), so many large images pasted and closed hold their memory. Fix:
+  `ImageSource::remove_asset` once no block and no Ctrl+Z step names the file.
+- [ ] **An image block copied to another Templum shows no picture.** The clipboard has the block's file name, not its
+  bytes (`Clip`, `crates/templum/src/workspace/selection.rs`), so a Templum with another data folder draws the missing
+  mark. Fix: refuse an image item whose file isn't there, with a notification, or carry the bytes.
+- [ ] **A mirror shows a card for an image.** `workspace/remote.rs` makes a `Body::Mirrored` of a kind it doesn't draw.
+  Fix: an API route for the picture, and an image body fed by it.
+
 ## Selecting blocks
 
 - [ ] **A pasted terminal starts a plain shell.** Paste drops a copied terminal's agent (`paste_blocks`,

@@ -24,6 +24,7 @@ mod gallery;
 mod git_block;
 mod grid;
 mod home;
+mod images;
 mod inbox;
 mod ink;
 mod instructions;

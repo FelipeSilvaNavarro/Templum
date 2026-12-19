@@ -352,7 +352,10 @@ A file holds one responsibility; a module that grows past a few hundred lines be
   the diff view and the commit form; a failed `git` is a notification that can hand the command to a terminal
   opened at the view's center; the jobs' bodies are `templum_git::ops`, which home's API runs too for its `git` tool
   in `workspace/api_git.rs`: the repository found off the UI thread, a limited token confined to its folders, one
-  call at a time per repository, each killed after 10 minutes). Adding a kind is one `Body` arm, one `session::Item` variant and one
+  call at a time per repository, each killed after 10 minutes). An image block
+  (`images.rs`: what Ctrl+V takes from the clipboard, its file in `<data>/images/`, named by its bytes' hash and swept
+  at start when no canvas names it; `Workspace::paste_images`, [specs/image-blocks.md](specs/image-blocks.md)) is
+  resized at its shape (`Gesture::keeping_ratio`). Adding a kind is one `Body` arm, one `session::Item` variant and one
   `menu::Items` arm ([specs/cockpit.md](specs/cockpit.md)). Blocks snap to each other's edges and centers while they
   are moved or resized (`templum-canvas`'s `snap.rs`). The toolbar (`toolbar.rs`) holds the tools;
   `workspace::Tool` is the active one. Kanban boards are app-wide (`Workspace::boards`,

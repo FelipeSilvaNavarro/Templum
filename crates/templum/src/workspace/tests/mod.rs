@@ -802,6 +802,7 @@ mod git_trash;
 mod grid;
 mod history;
 mod home;
+mod images;
 mod inbox;
 mod instructions;
 mod kanban;

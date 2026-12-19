@@ -1,12 +1,14 @@
 //! Selecting blocks: a rectangle (Shift+drag on the empty canvas) or Shift+click on a title; and
 //! what acts on the selected blocks, or on the focused one: a drag from a selected block or from
-//! the box around them moves them together, Delete closes them, Copy and Paste copy them.
+//! the box around them moves them together, Delete closes them, Copy and Paste copy them. Paste
+//! on the canvas also makes image blocks of the images on the clipboard.
 
+use gpui_kit::component::notification::Notification;
 use gpui_kit::{ClipboardItem, Context, Pixels, Point as PixelPoint, Window};
 use serde::{Deserialize, Serialize};
-use templum_canvas::{BlockId, Gesture, Point, Rect};
+use templum_canvas::{BESIDE, BlockId, Gesture, Point, Rect, Size};
 
-use crate::session;
+use crate::{images, session};
 
 use super::history::{Change, Then};
 use super::remote::Deed;
@@ -199,6 +201,105 @@ impl Workspace {
             self.keep(Change::Close(pasted), Then::New);
         }
         true
+    }
+
+    /// Ctrl+V on the canvas: the blocks on the clipboard, else its images, unless a terminal has
+    /// the keyboard (an image pasted there is its own). False when it pastes nothing.
+    pub(super) fn paste_on_canvas(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.paste_blocks(window, cx)
+            || (self.space.focused_terminal().is_none() && self.paste_images(window, cx))
+    }
+
+    /// Makes an image block of each image on the clipboard (docs/specs/image-blocks.md), where
+    /// the pointer is over the canvas, else at the view's center: each is read, decoded and
+    /// kept in the data folder off the UI thread, then the blocks come in a row, selected, one
+    /// Ctrl+Z. False when the clipboard holds no image.
+    pub(super) fn paste_images(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // The files are this computer's: a mirror's canvas is home's.
+        let Some(data) = self.data_dir.clone().filter(|_| !self.space.is_remote()) else {
+            return false;
+        };
+        let found = cx
+            .read_from_clipboard()
+            .map(|item| images::pasted(&item))
+            .unwrap_or_default();
+        if found.is_empty() {
+            return false;
+        }
+        let vp = self.viewport(window);
+        let pointer = self.local(window.mouse_position());
+        let over = (0.0..vp.w).contains(&pointer.x) && (0.0..vp.h).contains(&pointer.y);
+        let at = self
+            .space
+            .camera()
+            .to_world(if over { pointer } else { self.center(window) });
+        let (space, svg) = (self.space.id.clone(), cx.svg_renderer());
+        cx.spawn_in(window, async move |this, cx| {
+            let kept = cx
+                .background_executor()
+                .spawn(async move {
+                    found
+                        .into_iter()
+                        .map(|pasted| {
+                            let image = images::read(pasted)?;
+                            let size = images::natural(&image, svg.clone())?;
+                            Ok((images::keep(&data, &image)?, images::block_size(size)))
+                        })
+                        .collect::<Vec<Result<_, String>>>()
+                })
+                .await;
+            this.update_in(cx, |ws, window, cx| {
+                ws.land_images(&space, at, kept, window, cx)
+            })
+            .ok();
+        })
+        .detach();
+        true
+    }
+
+    /// The images `kept` (their files and block sizes) become blocks in a row centered on `at`,
+    /// if the workspace they were pasted in is still the one shown; a notification says which
+    /// couldn't.
+    fn land_images(
+        &mut self,
+        space: &str,
+        at: Point,
+        kept: Vec<Result<(String, Size), String>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (fine, refused): (Vec<_>, Vec<_>) = kept.into_iter().partition(Result::is_ok);
+        if !refused.is_empty() {
+            let why: Vec<String> = refused.into_iter().filter_map(Result::err).collect();
+            let message = format!("Couldn't paste the image: {}.", why.join(", "));
+            super::show_notification(window, cx, Notification::warning(message));
+        }
+        if self.space.id != space || fine.is_empty() {
+            return;
+        }
+        let fine: Vec<(String, Size)> = fine.into_iter().filter_map(Result::ok).collect();
+        let row = fine.iter().map(|(_, s)| s.w).sum::<f32>() + BESIDE * (fine.len() - 1) as f32;
+        let mut x = at.x - row / 2.0;
+        let items: Vec<session::Item> = fine
+            .into_iter()
+            .map(|(file, size)| {
+                let rect = Rect::new(x, at.y - size.h / 2.0, size.w, size.h);
+                x += size.w + BESIDE;
+                session::Item::Image(session::ImageItem {
+                    uid: String::new(),
+                    rect: rect.into(),
+                    file,
+                })
+            })
+            .collect();
+        let pasted: Vec<_> = self
+            .add_selected(&items, window, cx)
+            .into_iter()
+            .flatten()
+            .collect();
+        if !pasted.is_empty() {
+            self.keep(Change::Close(pasted), Then::New);
+        }
     }
 
     /// Where blocks within `bounds` go to land in the view: centered, or beside the blocks

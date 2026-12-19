@@ -549,6 +549,8 @@ pub(crate) enum Body {
     Checklist(Checklist),
     /// Boxed: on Windows, where a path takes more bytes, it is over 200 bytes larger than a note.
     Editor(Box<Editor>),
+    /// An image pasted on the canvas (docs/specs/image-blocks.md).
+    Image(crate::images::Picture),
     /// A block of a remote workspace that this computer doesn't draw yet: a card in its place.
     Mirrored(Mirrored),
 }
@@ -633,6 +635,7 @@ impl Body {
             Body::Checklist(_) => checklist::MIN,
             Body::Editor(_) => editor::MIN,
             Body::Mirrored(_) => note::MIN,
+            Body::Image(_) => crate::images::MIN,
         }
     }
 
@@ -697,7 +700,11 @@ impl Body {
         match self {
             Body::Terminal(pane) => pane.term.cwd(),
             Body::Editor(e) => Some(e.folder.clone()),
-            Body::Kanban(_) | Body::Note(_) | Body::Checklist(_) | Body::Mirrored(_) => None,
+            Body::Kanban(_)
+            | Body::Note(_)
+            | Body::Checklist(_)
+            | Body::Mirrored(_)
+            | Body::Image(_) => None,
         }
     }
 
@@ -727,6 +734,11 @@ impl Body {
                 active: 0,
             }),
             Body::Editor(e) => session::Item::Editor(e.item(rect)),
+            Body::Image(i) => session::Item::Image(session::ImageItem {
+                uid: String::new(),
+                rect: rect.into(),
+                file: i.file.clone(),
+            }),
             // Never saved: home has it (`Space::layout` skips a remote workspace).
             Body::Mirrored(_) => session::Item::Note(session::NoteItem {
                 uid: String::new(),
@@ -758,7 +770,7 @@ impl Body {
             Body::Editor(e) => e.has_focus(window, cx),
             Body::Terminal(pane) => pane.find.as_ref().is_some_and(|b| b.has_focus(window, cx)),
             Body::Checklist(c) => c.has_focus(window, cx),
-            Body::Kanban(_) | Body::Mirrored(_) => false,
+            Body::Kanban(_) | Body::Mirrored(_) | Body::Image(_) => false,
         }
     }
 }

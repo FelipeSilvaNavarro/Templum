@@ -13,7 +13,7 @@ pub(crate) const MAX: u64 = 50 * 1024 * 1024;
 pub(crate) const THUMB_MAX: u64 = 10 * 1024 * 1024;
 
 /// Kinds of file drawn as a thumbnail (GPUI decodes these).
-const IMAGES: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+pub(crate) const IMAGES: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
 
 /// A name that is one file name: not empty, `.` or `..`, with no separator or NUL.
 pub(crate) fn plain_name(name: &str) -> bool {

@@ -374,7 +374,8 @@ impl Workspace {
                         block,
                         gates: Gates::of(self, &[Deed::OpenChecklist]),
                     },
-                    Body::Mirrored(_) => Items::Mirrored,
+                    // An image's menu is the end every block's has.
+                    Body::Mirrored(_) | Body::Image(_) => Items::Mirrored,
                     Body::Editor(e) => Items::Editor {
                         block,
                         tree: e.show_tree,
