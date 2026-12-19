@@ -1,5 +1,6 @@
 //! Pointer drags on the canvas. Pointer positions are screen units.
 
+use crate::chrome::{PAD, TITLE_H, content_rect};
 use crate::snap::{Guide, SNAP_PX, snap_move, snap_resize};
 use crate::{BlockId, Canvas, Point, Rect, Size};
 
@@ -66,12 +67,14 @@ pub enum Gesture {
     /// Dragging several blocks by one's title; `grab` is the pointer's world offset from their
     /// bounds' top-left. They keep their places to each other, and their bounds snap.
     MoveGroup { ids: Vec<BlockId>, grab: Point },
-    /// Dragging `edges` of a block; `grab` is the pointer's world offset from them.
+    /// Dragging `edges` of a block; `grab` is the pointer's world offset from them. With a
+    /// `ratio` (an image's), the block's content keeps that width / height and nothing snaps.
     Resize {
         id: BlockId,
         edges: Edges,
         grab: Point,
         min: Size,
+        ratio: Option<f32>,
     },
 }
 
@@ -114,7 +117,17 @@ impl Gesture {
             edges,
             grab: Point::new(x - w.x, y - w.y),
             min,
+            ratio: None,
         })
+    }
+
+    /// A resize that keeps the block's content at the width / height it has now: an image's.
+    pub fn keeping_ratio(mut self, canvas: &Canvas) -> Self {
+        if let Gesture::Resize { id, ratio, .. } = &mut self {
+            let c = canvas.get(*id).map(|b| content_rect(b.rect).size());
+            *ratio = c.filter(|c| c.w > 0.0 && c.h > 0.0).map(|c| c.w / c.h);
+        }
+        self
     }
 
     /// Applies a pointer move. A moved or resized block snaps to the others' edges and centers
@@ -175,6 +188,7 @@ impl Gesture {
                 edges,
                 grab,
                 min,
+                ratio,
             } => {
                 let w = canvas.camera.to_world(pointer);
                 let others = others(canvas, *id);
@@ -184,6 +198,13 @@ impl Gesture {
                 };
                 let (x, y) = (w.x + grab.x, w.y + grab.y);
                 let raw = clamp(b.rect, *edges, x, y, *min);
+                if let Some(ratio) = *ratio {
+                    b.rect = keep_ratio(raw, *edges, ratio, *min);
+                    return Update {
+                        resized: Some((*id, b.rect)),
+                        guides: Vec::new(),
+                    };
+                }
                 let snapped = snap_resize(raw, *edges, &others, threshold);
                 let r = snapped.rect;
                 b.rect = clamp(
@@ -217,6 +238,26 @@ fn clamp(r: Rect, edges: Edges, x: f32, y: f32, min: Size) -> Rect {
         bottom = y.max(top + min.h);
     }
     Rect::new(left, top, right - left, bottom - top)
+}
+
+/// `r`, a block with its dragged `edges` already moved, made to hold content of `ratio` (width /
+/// height): a side drags the other dimension along (the bottom, or the right), a corner follows
+/// the edge that went further. The edges facing the dragged ones stay put; never under `min`.
+fn keep_ratio(r: Rect, edges: Edges, ratio: f32, min: Size) -> Rect {
+    let (ex, ey) = (2.0 * PAD, TITLE_H + 2.0 * PAD);
+    let (mut w, mut h) = ((r.w - ex).max(1.0), (r.h - ey).max(1.0));
+    let sideways = edges.left || edges.right;
+    let upright = edges.top || edges.bottom;
+    if sideways && (!upright || w / ratio >= h) {
+        h = w / ratio;
+    } else {
+        w = h * ratio;
+    }
+    let grow = ((min.w - ex) / w).max((min.h - ey) / h).max(1.0);
+    let (w, h) = (w * grow + ex, h * grow + ey);
+    let x = if edges.left { r.right() - w } else { r.x };
+    let y = if edges.top { r.bottom() - h } else { r.y };
+    Rect::new(x, y, w, h)
 }
 
 /// The rect around the blocks `ids` still on the canvas; None when none is.
@@ -464,5 +505,60 @@ mod tests {
         let u = g.update(&mut c, Point::new(104.0, 350.0));
         assert_eq!(u.resized, Some((id, Rect::new(100.0, 300.0, 210.0, 100.0))));
         assert_eq!(u.guides.len(), 1);
+    }
+
+    #[test]
+    fn a_resize_keeping_the_ratio_drags_the_other_side_along() {
+        // Content 200 x 100 (ratio 2): the block adds the chrome around it.
+        let (ex, ey) = (2.0 * PAD, TITLE_H + 2.0 * PAD);
+        let block = |w: f32, h: f32| Rect::new(0.0, 0.0, w + ex, h + ey);
+        let min = Size::new(80.0, 80.0);
+        let drag = |edges: Edges, from: Point, to: Point| {
+            let mut c = Canvas::default();
+            let id = c.add(block(200.0, 100.0));
+            let mut g = Gesture::resize_block(&c, id, edges, from, min)
+                .unwrap()
+                .keeping_ratio(&c);
+            let u = g.update(&mut c, to);
+            assert!(u.guides.is_empty(), "nothing snaps");
+            u.resized.unwrap().1
+        };
+        let r0 = block(200.0, 100.0);
+        // The right side 100 further: the bottom follows, 50 lower.
+        let right = drag(
+            Edges::RIGHT,
+            Point::new(r0.right(), 50.0),
+            Point::new(r0.right() + 100.0, 50.0),
+        );
+        assert_eq!(right, block(300.0, 150.0));
+        // The bottom 50 lower: the right side follows, 100 further.
+        let bottom = drag(
+            Edges::BOTTOM,
+            Point::new(50.0, r0.bottom()),
+            Point::new(50.0, r0.bottom() + 50.0),
+        );
+        assert_eq!(bottom, block(300.0, 150.0));
+        // A corner follows the edge that went further; the opposite corner stays put.
+        let corner = drag(
+            Edges::TOP_LEFT,
+            Point::new(0.0, 0.0),
+            Point::new(-20.0, -100.0),
+        );
+        assert_eq!(corner.right(), r0.right());
+        assert_eq!(corner.bottom(), r0.bottom());
+        let c = content_rect(corner).size();
+        assert_eq!((c.w, c.h), (400.0, 200.0));
+        // Shrunk past the smallest block, it stops there at the same ratio.
+        let small = drag(
+            Edges::BOTTOM_RIGHT,
+            Point::new(r0.right(), r0.bottom()),
+            Point::new(1.0, 1.0),
+        );
+        let c = content_rect(small).size();
+        assert!(
+            small.w >= min.w - 1e-3 && small.h >= min.h - 1e-3,
+            "{small:?}"
+        );
+        assert!((c.w / c.h - 2.0).abs() < 1e-3, "{c:?}");
     }
 }

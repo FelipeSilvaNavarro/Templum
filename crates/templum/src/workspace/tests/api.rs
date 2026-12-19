@@ -3701,6 +3701,7 @@ fn the_tick_is_faster_while_the_canvas_moves(cx: &mut TestAppContext) {
         edges: Edges::RIGHT,
         grab: Point::new(0.0, 0.0),
         min: Size::new(10.0, 10.0),
+        ratio: None,
     };
     assert_eq!(wait(cx, Some(Drag::Canvas(resize))), fast);
     let pan = Gesture::Pan {
