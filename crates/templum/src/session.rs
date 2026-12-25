@@ -12,7 +12,8 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use templum_canvas::{
-    BlockId, Camera, Color, Drawing, MAX_WIDTH, MIN_WIDTH, Point, Rect, ShapeKind, Split, Tile,
+    BlockId, Camera, Color, Drawing, MAX_WIDTH, MIN_WIDTH, Point, Rect, ShapeKind, Size, Split,
+    Tile, clean_text,
 };
 use templum_terminal::Processes;
 
@@ -705,7 +706,8 @@ fn changes() -> String {
 }
 
 /// A drawing as the file holds it (docs/specs/cockpit.md, section 4): a `stroke` with `points`,
-/// or a `line`, `arrow`, `rect` or `ellipse` with `from` and `to`. Points are `[x, y]`.
+/// a `line`, `arrow`, `rect` or `ellipse` with `from` and `to`, or a `text`, its box `from` and `to`
+/// and its font's size the `width`. Points are `[x, y]`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct InkItem {
     pub kind: String,
@@ -719,6 +721,8 @@ pub(crate) struct InkItem {
     pub from: Option<[f32; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
 }
 
 impl InkItem {
@@ -738,6 +742,7 @@ impl InkItem {
                 points: points.iter().map(xy).collect(),
                 from: None,
                 to: None,
+                text: String::new(),
             },
             Drawing::Shape {
                 kind,
@@ -753,12 +758,29 @@ impl InkItem {
                 points: Vec::new(),
                 from: Some(xy(from)),
                 to: Some(xy(to)),
+                text: String::new(),
+            },
+            Drawing::Text {
+                at,
+                extent,
+                size,
+                color,
+                text,
+            } => InkItem {
+                kind: "text".into(),
+                color: color.name().into(),
+                width: *size,
+                highlight: false,
+                points: Vec::new(),
+                from: Some(xy(at)),
+                to: Some([at.x + extent.w, at.y + extent.h]),
+                text: text.clone(),
             },
         }
     }
 
-    /// None for an unknown kind, a stroke under 2 points, a shape missing an end, or a number
-    /// that isn't finite. An unknown color is the foreground; the width is clamped.
+    /// None for an unknown kind, a stroke under 2 points, a shape or a text missing an end, a
+    /// blank text, or a number that isn't finite. An unknown color is the foreground; the width is clamped.
     pub fn drawing(&self) -> Option<Drawing> {
         let color = Color::from_name(&self.color).unwrap_or(Color::Foreground);
         if !self.width.is_finite() {
@@ -783,10 +805,22 @@ impl InkItem {
                 highlight: self.highlight,
             });
         }
+        let (from, to) = (self.from, self.to);
+        if self.kind == "text" {
+            let (at, end) = (point(from?)?, point(to?)?);
+            let text = Drawing::Text {
+                at,
+                extent: Size::new((end.x - at.x).max(0.0), (end.y - at.y).max(0.0)),
+                size: width,
+                color,
+                text: clean_text(&self.text),
+            };
+            return (!text.is_empty()).then_some(text);
+        }
         Some(Drawing::Shape {
             kind: ShapeKind::from_name(&self.kind)?,
-            from: point(self.from?)?,
-            to: point(self.to?)?,
+            from: point(from?)?,
+            to: point(to?)?,
             width,
             color,
         })
@@ -804,6 +838,7 @@ impl From<&InkItem> for templum_api::model::DrawingView {
             points: item.points.clone(),
             from: item.from,
             to: item.to,
+            text: item.text.clone(),
         }
     }
 }
@@ -818,6 +853,7 @@ impl From<&templum_api::model::DrawingView> for InkItem {
             points: view.points.clone(),
             from: view.from,
             to: view.to,
+            text: view.text.clone(),
         }
     }
 }
@@ -1675,6 +1711,13 @@ mod tests {
                 width: 2.0,
                 color: Color::Foreground,
             },
+            Drawing::Text {
+                at: Point::new(5.0, 6.0),
+                extent: Size::new(80.0, 40.0),
+                size: 16.0,
+                color: Color::Green,
+                text: "ação\n2nd line".into(),
+            },
         ];
         let mut saved = sample();
         saved.ink = drawings.iter().map(InkItem::of).collect();
@@ -1726,6 +1769,11 @@ mod tests {
             "one point"
         );
         assert_eq!(
+            item(r#"{"kind":"text","color":"red","width":16,"from":[0,0],"to":[9,9],"text":" "}"#),
+            None,
+            "a blank text"
+        );
+        assert_eq!(
             item(r#"{"kind":"blob","color":"red","width":4,"from":[0,0],"to":[1,1]}"#),
             None
         );
@@ -1749,6 +1797,7 @@ mod tests {
             points: Vec::new(),
             from: Some([0.0, 0.0]),
             to: Some([1.0, 1.0]),
+            text: String::new(),
         };
         assert_eq!(nan.drawing(), None, "a width that isn't a number");
     }

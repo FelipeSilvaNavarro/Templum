@@ -195,6 +195,16 @@ pub(crate) fn render(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoEl
         .test_support()
         .into_any_element(),
         button(
+            "tool-text",
+            IconName::Type,
+            gated(ws, Deed::Draw, "Text"),
+            tool == Tool::Text,
+            ui,
+        )
+        .on_click(cx.listener(|ws, _: &ClickEvent, window, cx| ws.set_tool(Tool::Text, window, cx)))
+        .test_support()
+        .into_any_element(),
+        button(
             "tool-eraser",
             IconName::Eraser,
             gated(ws, Deed::Draw, "Eraser"),
@@ -250,7 +260,8 @@ pub(crate) fn render(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoEl
 }
 
 /// Above the toolbar: the shapes pill while it is open, else the stroke options while a drawing
-/// tool other than the eraser is on: the colors, and the widths (the highlighter has one).
+/// tool other than the eraser is on: the colors, and the widths (the highlighter has one; a
+/// text's are its font's sizes).
 fn options(ws: &Workspace, cx: &mut Context<Workspace>) -> Option<AnyElement> {
     let ui = ws.ui;
     if ws.shapes_open {
@@ -316,15 +327,20 @@ fn options(ws: &Workspace, cx: &mut Context<Workspace>) -> Option<AnyElement> {
                     .when(on, |el| el.bg(ui.card))
                     .hover(move |s| s.bg(ui.hover))
                     .cursor_pointer()
-                    .child(
+                    .child(if ws.tool == Tool::Text {
+                        div()
+                            .text_color(ui.title)
+                            .text_size(px(8.0 + width.units() * 1.5))
+                            .child("A")
+                    } else {
                         div()
                             .rounded_full()
                             .bg(ui.title)
-                            .size(px(width.units() * 1.5)),
-                    )
-                    .on_click(
-                        cx.listener(move |ws, _: &ClickEvent, _, cx| ws.set_ink_width(width, cx)),
-                    )
+                            .size(px(width.units() * 1.5))
+                    })
+                    .on_click(cx.listener(move |ws, _: &ClickEvent, window, cx| {
+                        ws.set_ink_width(width, window, cx)
+                    }))
                     .test_support()
                     .into_any_element()
             })

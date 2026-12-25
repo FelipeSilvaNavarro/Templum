@@ -617,6 +617,7 @@ impl Workspace {
     /// When the window closes or Templum quits: the last snapshot of every workspace, read and
     /// written at once.
     pub(super) fn save_canvas_now(&mut self, cx: &App) {
+        self.keep_text();
         // A card dialog still open: what was typed in it is kept as a draft.
         // A mirrored workspace's card keeps no draft here: the mirror writes nothing of home's.
         if let Some(work) = &self.card_work

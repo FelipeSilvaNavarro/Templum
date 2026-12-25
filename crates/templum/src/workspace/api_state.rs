@@ -589,16 +589,12 @@ fn bodies<'a>(spaces: &'a [&Space]) -> impl Iterator<Item = &'a Body> {
 
 /// The ink of each workspace of this computer that has some, the newest within the caps.
 fn drawing_views(spaces: &[&Space]) -> Vec<DrawingsView> {
-    let points = |drawing: &Drawing| match drawing {
-        Drawing::Stroke { points, .. } => points.len(),
-        Drawing::Shape { .. } => 2,
-    };
     spaces
         .iter()
         .filter(|space| !space.is_remote() && !space.ink.is_empty())
         .map(|space| DrawingsView {
             id: space.id.clone(),
-            drawings: newest_drawings(&space.ink, points)
+            drawings: newest_drawings(&space.ink, Drawing::points)
                 .iter()
                 .map(|drawing| DrawingView::from(&InkItem::of(drawing)))
                 .collect(),

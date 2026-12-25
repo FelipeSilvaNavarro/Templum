@@ -509,7 +509,7 @@ pub struct DrawingsView {
 }
 
 /// A drawing as the canvas file keeps it: a `stroke` with `points`, or a `line`, `arrow`, `rect`
-/// or `ellipse` with `from` and `to`.
+/// or `ellipse` with `from` and `to`, or a `text`, its box `from` and `to` and its font's size `width`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct DrawingView {
     pub kind: String,
@@ -523,6 +523,8 @@ pub struct DrawingView {
     pub from: Option<[f32; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
 }
 
 /// The bytes `text` takes as a JSON string, its quotes left out (a control character takes up to 6).

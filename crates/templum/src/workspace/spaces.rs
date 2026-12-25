@@ -338,6 +338,7 @@ impl Workspace {
     /// What only makes sense on screen ends with the workspace left: its fading blocks, its
     /// animations, a drag.
     pub(crate) fn leave_space(&mut self) {
+        self.keep_text();
         let left = &mut self.space;
         // Their shells close now.
         left.ghosts.clear();

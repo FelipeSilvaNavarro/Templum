@@ -24,6 +24,7 @@ knowing. **Welcome** in the settings panel's footer shows it again.
 | Drag in a terminal (double-click: word, triple-click: line) | Select text, copied to the clipboard as you let go (Settings ▸ Terminal turns that off) |
 | Right-click empty canvas | Menu: **AI agent ▸** (Claude Code, Codex, Gemini CLI and 17 more) or **Add ▸** Terminal, Kanban board, Note, Checklist or Editor, where you clicked |
 | Right-click a block, card, column, board or workspace tile | Its menu (copy, paste, move to another workspace, edit, stop, delete, close…) |
+| With the Text tool on, click the canvas | Write there; Esc or a click outside keeps it. Double-click a text to edit it |
 | With a drawing tool on, drag the canvas | Draw; Shift keeps lines at 45° and makes squares and circles |
 
 | Linux / Windows | macOS | Action |
@@ -235,9 +236,11 @@ the AI agents, then the drawing tools.
 
 ## Drawing
 
-The toolbar's pen, highlighter, shapes (line, arrow, rectangle, ellipse) and eraser draw on the canvas, over
-the blocks. A pill above the toolbar picks the color (seven, from the theme) and the width. Esc goes back to
-Select; then a click on a drawing selects it, a drag moves it, Delete removes it, and Ctrl+Z / Ctrl+Shift+Z
+The toolbar's pen, highlighter, shapes (line, arrow, rectangle, ellipse), text and eraser draw on the canvas, over
+the blocks. A pill above the toolbar picks the color (seven, from the theme) and the width, or a text's size. With
+the text tool, click where it goes and type: Enter starts a line, Esc or a click outside keeps it, and a double click
+on it later edits it. Esc goes back to Select; then a click on a drawing selects it, a drag moves it, Delete removes
+it, and Ctrl+Z / Ctrl+Shift+Z
 (Cmd on macOS) undo and redo while a drawing tool is on or a drawing is selected. Drawings are saved with the
 canvas.
 

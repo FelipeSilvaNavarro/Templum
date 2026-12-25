@@ -423,3 +423,172 @@ fn the_eraser_removes_the_stroke_it_passes_over(cx: &mut TestAppContext) {
     draw(handle, &ws, cx, (300.0, 5.0), (300.0, 40.0));
     ws.read_with(cx, |ws, _| assert_eq!(ws.space.ink.len(), 1));
 }
+
+/// Clicks the canvas at `p`, from its corner.
+fn click_at(
+    handle: AnyWindowHandle,
+    ws: &Entity<Workspace>,
+    cx: &mut TestAppContext,
+    p: (f32, f32),
+    count: usize,
+) {
+    cx.update_window(handle, |_, window, cx| {
+        let o = ws.read(cx).origin;
+        let at = (f32::from(o.x) + p.0, f32::from(o.y) + p.1);
+        click(window, cx, at, count);
+        window.render_frame(cx);
+    })
+    .unwrap();
+}
+
+/// Types `text`: its own update, as a key press is, so the field tells what it holds.
+fn write(handle: AnyWindowHandle, cx: &mut TestAppContext, text: &str) {
+    cx.update_window(handle, |_, window, cx| {
+        window.input(text, cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+}
+
+fn press(handle: AnyWindowHandle, cx: &mut TestAppContext, key: &str) {
+    cx.update_window(handle, |_, window, cx| {
+        window.press(key, cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+}
+
+/// The canvas's texts.
+fn texts(ws: &Entity<Workspace>, cx: &mut TestAppContext) -> Vec<String> {
+    ws.read_with(cx, |ws, _| {
+        let text = |d: &templum_canvas::Drawing| match d {
+            templum_canvas::Drawing::Text { text, .. } => Some(text.clone()),
+            _ => None,
+        };
+        ws.space.ink.iter().filter_map(text).collect()
+    })
+}
+
+#[gpui_kit::test]
+fn the_text_tool_writes_on_the_canvas_and_a_double_click_edits(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (handle, ws) = open_in(cx, None, Some(dir.path().to_path_buf()));
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("tool-text", cx);
+        window.render_frame(cx);
+        window.click("ink-width-thin", cx);
+    })
+    .unwrap();
+    click_at(handle, &ws, cx, (20.0, 30.0), 1);
+    write(handle, cx, "Release");
+    press(handle, cx, "enter");
+    write(handle, cx, "plan");
+    cx.update_window(handle, |_, window, cx| {
+        window.find("ink-text");
+        // Its color and size change while it is written, and the field keeps the keyboard.
+        window.click("ink-color-red", cx);
+        window.click("ink-width-medium", cx);
+    })
+    .unwrap();
+    write(handle, cx, "!");
+    press(handle, cx, "escape");
+    cx.update_window(handle, |_, window, _| {
+        assert!(window.try_find("ink-text").is_none());
+    })
+    .unwrap();
+    assert_eq!(texts(&ws, cx), ["Release\nplan!"]);
+    ws.read_with(cx, |ws, _| {
+        let templum_canvas::Drawing::Text {
+            at,
+            extent,
+            size,
+            color,
+            ..
+        } = &ws.space.ink[0]
+        else {
+            unreachable!()
+        };
+        assert_eq!((*size, *color), (24.0, templum_canvas::Color::Red));
+        assert_eq!(extent.h, 60.0, "two lines");
+        assert!(extent.w > 24.0, "as wide as its text: {extent:?}");
+        assert_eq!((at.x, at.y), (20.0, 20.0), "its first line on the click");
+        assert_eq!(ws.tool, crate::workspace::Tool::Select);
+        assert_eq!(ws.space.ink_undo.len(), 1, "one step");
+    });
+    // A click selects it, a double click edits it, a click outside keeps it.
+    click_at(handle, &ws, cx, (30.0, 30.0), 1);
+    ws.read_with(cx, |ws, _| assert_eq!(ws.space.selected_ink, Some(0)));
+    click_at(handle, &ws, cx, (30.0, 30.0), 2);
+    write(handle, cx, "?");
+    click_at(handle, &ws, cx, (400.0, 10.0), 1);
+    assert_eq!(texts(&ws, cx), ["Release\nplan!?"], "typed at its end");
+    // Edited without a change, it takes no step.
+    click_at(handle, &ws, cx, (30.0, 30.0), 2);
+    click_at(handle, &ws, cx, (400.0, 10.0), 1);
+    ws.read_with(cx, |ws, _| assert_eq!(ws.space.ink_undo.len(), 2));
+    cx.update_window(handle, |_, _, cx| {
+        ws.update(cx, |ws, cx| ws.save_canvas_now(cx))
+    })
+    .unwrap();
+    let (_, again) = open_in(cx, None, Some(dir.path().to_path_buf()));
+    assert_eq!(texts(&again, cx), ["Release\nplan!?"], "after a restart");
+}
+
+#[gpui_kit::test]
+fn a_blank_text_is_dropped_and_emptying_one_deletes_it(cx: &mut TestAppContext) {
+    let (handle, ws) = open(cx);
+    let pick = |cx: &mut TestAppContext| {
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("tool-text", cx);
+            window.render_frame(cx);
+        })
+        .unwrap();
+    };
+    pick(cx);
+    click_at(handle, &ws, cx, (20.0, 30.0), 1);
+    write(handle, cx, "  ");
+    press(handle, cx, "escape");
+    ws.read_with(cx, |ws, _| {
+        assert!(ws.space.ink.is_empty() && ws.space.ink_undo.is_empty())
+    });
+    pick(cx);
+    click_at(handle, &ws, cx, (20.0, 30.0), 1);
+    // Another tool keeps what is being written.
+    write(handle, cx, "a");
+    cx.update_window(handle, |_, window, cx| {
+        window.click("tool-text", cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    assert_eq!(texts(&ws, cx), ["a"]);
+    click_at(handle, &ws, cx, (22.0, 30.0), 1);
+    press(handle, cx, "backspace");
+    press(handle, cx, "escape");
+    cx.update_window(handle, |_, window, cx| {
+        assert!(ws.read(cx).space.ink.is_empty());
+        window.click("tool-pen", cx);
+        window.press(UNDO, cx);
+    })
+    .unwrap();
+    assert_eq!(texts(&ws, cx), ["a"], "undo brings it back");
+}
+
+#[gpui_kit::test]
+fn quitting_while_writing_keeps_the_text(cx: &mut TestAppContext) {
+    let (handle, ws) = open(cx);
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("tool-text", cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    click_at(handle, &ws, cx, (20.0, 30.0), 1);
+    write(handle, cx, "half");
+    cx.update_window(handle, |_, _, cx| {
+        ws.update(cx, |ws, cx| ws.save_canvas_now(cx));
+    })
+    .unwrap();
+    assert_eq!(texts(&ws, cx), ["half"]);
+}

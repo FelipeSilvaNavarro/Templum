@@ -22,8 +22,8 @@ pub use flight::{CameraFlight, FLIGHT_ZOOM_STEP};
 pub use geometry::{Point, Rect, Size};
 pub use gesture::{EDGE_SPEED, EDGE_ZONE, Edges, Gesture, Update, edge_scroll};
 pub use ink::{
-    Color, Drawing, HIT_PX, MAX_WIDTH, MIN_POINT_DISTANCE, MIN_SHAPE, MIN_WIDTH, STRING_PX,
-    ShapeKind, constrain, simplify,
+    Color, Drawing, HIT_PX, MAX_TEXT, MAX_WIDTH, MIN_POINT_DISTANCE, MIN_SHAPE, MIN_WIDTH,
+    STRING_PX, ShapeKind, clean_text, constrain, simplify,
 };
 pub use lod::{CARD_BELOW, GREEK_BELOW, LABEL_FITS, Level, block_level, label_widths, level};
 pub use snap::{Guide, SNAP_PX, Snapped, snap_move, snap_resize};

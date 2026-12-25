@@ -1,6 +1,6 @@
-//! Drawings on the canvas: pen and highlighter strokes, and shapes. World units. No UI.
+//! Drawings on the canvas: pen and highlighter strokes, shapes and texts. World units. No UI.
 
-use crate::{Point, Rect};
+use crate::{Point, Rect, Size};
 
 /// One of the theme's colors, by name, so drawings follow the theme.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,7 +72,7 @@ impl ShapeKind {
     }
 }
 
-/// A stroke (pen or highlighter) or a shape, in world units.
+/// A stroke (pen or highlighter), a shape or a text, in world units.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Drawing {
     Stroke {
@@ -88,6 +88,29 @@ pub enum Drawing {
         width: f32,
         color: Color,
     },
+    Text {
+        /// The top left corner.
+        at: Point,
+        /// The box its lines fill, measured by who shapes them: there are no fonts here.
+        extent: Size,
+        /// The font's size.
+        size: f32,
+        color: Color,
+        text: String,
+    },
+}
+
+/// A text keeps at most this many characters.
+pub const MAX_TEXT: usize = 5_000;
+
+/// `text` as a drawing holds it: line breaks kept, a tab as four spaces, every other control
+/// character dropped, at most [`MAX_TEXT`] characters.
+pub fn clean_text(text: &str) -> String {
+    text.replace('\t', "    ")
+        .chars()
+        .filter(|c| !c.is_control() || *c == '\n')
+        .take(MAX_TEXT)
+        .collect()
 }
 
 /// A pen point closer than this to the previous one isn't kept.
@@ -105,7 +128,7 @@ pub const MIN_SHAPE: f32 = 2.0;
 impl Drawing {
     /// Pulls a stroke's pen toward the pointer at `p`, stopping `string` short of it (0 puts it
     /// on `p`): a wobble shorter than the string never reaches the ink. The new point is kept
-    /// only [`MIN_POINT_DISTANCE`] or more from the last one. Shapes take no points.
+    /// only [`MIN_POINT_DISTANCE`] or more from the last one. Shapes and texts take no points.
     pub fn push_point(&mut self, p: Point, string: f32) -> bool {
         let Drawing::Stroke { points, .. } = self else {
             return false;
@@ -126,25 +149,40 @@ impl Drawing {
         true
     }
 
-    /// Too small to keep: a stroke under 2 points, a shape under [`MIN_SHAPE`] both ways.
+    /// Too small to keep: a stroke under 2 points, a shape under [`MIN_SHAPE`] both ways, a
+    /// blank text.
     pub fn is_empty(&self) -> bool {
         match self {
             Drawing::Stroke { points, .. } => points.len() < 2,
             Drawing::Shape { from, to, .. } => {
                 (from.x - to.x).abs() < MIN_SHAPE && (from.y - to.y).abs() < MIN_SHAPE
             }
+            Drawing::Text { text, .. } => text.trim().is_empty(),
         }
     }
 
+    /// The line's; a text has none.
     pub fn width(&self) -> f32 {
         match self {
             Drawing::Stroke { width, .. } | Drawing::Shape { width, .. } => *width,
+            Drawing::Text { .. } => 0.0,
         }
     }
 
     pub fn color(&self) -> Color {
         match self {
-            Drawing::Stroke { color, .. } | Drawing::Shape { color, .. } => *color,
+            Drawing::Stroke { color, .. }
+            | Drawing::Shape { color, .. }
+            | Drawing::Text { color, .. } => *color,
+        }
+    }
+
+    /// How many points it counts for where drawings are capped: a shape 2, a text one per byte.
+    pub fn points(&self) -> usize {
+        match self {
+            Drawing::Stroke { points, .. } => points.len(),
+            Drawing::Shape { .. } => 2,
+            Drawing::Text { text, .. } => text.len(),
         }
     }
 
@@ -167,6 +205,7 @@ impl Drawing {
                 Point::new(from.x.min(to.x), from.y.min(to.y)),
                 Point::new(from.x.max(to.x), from.y.max(to.y)),
             ),
+            Drawing::Text { at, extent, .. } => (*at, Point::new(at.x + extent.w, at.y + extent.h)),
         };
         let pad = self.width() / 2.0;
         Rect::new(
@@ -178,7 +217,7 @@ impl Drawing {
     }
 
     /// True within `tolerance` plus half the width of the ink itself (a rectangle's edges, an
-    /// ellipse's rim), never of the empty inside of a shape.
+    /// ellipse's rim), never of the empty inside of a shape. A text is hit anywhere in its box.
     pub fn hit(&self, p: Point, tolerance: f32) -> bool {
         let t = tolerance + self.width() / 2.0;
         match self {
@@ -224,6 +263,10 @@ impl Drawing {
                 let r = (dx * dx + dy * dy).sqrt();
                 (r - 1.0).abs() * rx.min(ry) <= t
             }
+            Drawing::Text { .. } => {
+                let b = self.bounds();
+                Rect::new(b.x - t, b.y - t, b.w + 2.0 * t, b.h + 2.0 * t).contains(p)
+            }
         }
     }
 
@@ -240,6 +283,10 @@ impl Drawing {
                 from.y += dy;
                 to.x += dx;
                 to.y += dy;
+            }
+            Drawing::Text { at, .. } => {
+                at.x += dx;
+                at.y += dy;
             }
         }
     }
@@ -451,6 +498,34 @@ mod tests {
             unreachable!()
         };
         assert_eq!((from, to), (Point::new(1.0, 1.0), Point::new(11.0, 11.0)));
+    }
+
+    #[test]
+    fn a_text_is_hit_anywhere_in_its_box_and_moves_whole() {
+        let mut t = Drawing::Text {
+            at: Point::new(10.0, 20.0),
+            extent: Size::new(100.0, 40.0),
+            size: 16.0,
+            color: Color::Blue,
+            text: "two\nlines".into(),
+        };
+        assert_eq!(t.bounds(), Rect::new(10.0, 20.0, 100.0, 40.0));
+        assert!(t.hit(Point::new(60.0, 40.0), 0.0), "the middle too");
+        assert!(t.hit(Point::new(5.0, 40.0), 6.0));
+        assert!(!t.hit(Point::new(3.0, 40.0), 6.0));
+        t.move_by(5.0, -5.0);
+        assert_eq!(t.bounds(), Rect::new(15.0, 15.0, 100.0, 40.0));
+        assert!(!t.is_empty());
+        assert_eq!(t.points(), 9);
+    }
+
+    #[test]
+    fn a_text_keeps_its_lines_and_no_control_characters() {
+        assert_eq!(clean_text("a\r\n\tb\u{1b}[0m"), "a\n    b[0m");
+        assert_eq!(
+            clean_text(&"é".repeat(MAX_TEXT + 1)).chars().count(),
+            MAX_TEXT
+        );
     }
 
     #[test]

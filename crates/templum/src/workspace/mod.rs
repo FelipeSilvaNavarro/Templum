@@ -1353,6 +1353,8 @@ pub(crate) enum Tool {
     Pen,
     Highlighter,
     Shape(ShapeKind),
+    /// A click writes a text there, or edits the one there; then back to Select.
+    Text,
     Eraser,
 }
 
@@ -1361,7 +1363,7 @@ impl Tool {
     pub fn draws(self) -> bool {
         matches!(
             self,
-            Tool::Pen | Tool::Highlighter | Tool::Shape(_) | Tool::Eraser
+            Tool::Pen | Tool::Highlighter | Tool::Shape(_) | Tool::Text | Tool::Eraser
         )
     }
 }
@@ -1668,6 +1670,8 @@ pub struct Workspace {
     pub(crate) last_shape: Option<ShapeKind>,
     /// The shapes pill is open above the toolbar.
     pub(crate) shapes_open: bool,
+    /// The text being written on the canvas.
+    pub(crate) text_edit: Option<drawing::TextEdit>,
     /// The drawings' paths, built once per zoom step.
     ink_cache: Rc<RefCell<ink::Cache>>,
     /// The focused terminal's cursor blinks (painting reports it); and the blink phase.
@@ -2097,6 +2101,7 @@ impl Workspace {
             ink_width: ink::Width::default(),
             last_shape: None,
             shapes_open: false,
+            text_edit: None,
             ink_cache: Default::default(),
             cursor_blinks: false,
             blink_on: true,

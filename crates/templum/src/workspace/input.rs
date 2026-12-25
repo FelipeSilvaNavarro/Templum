@@ -98,6 +98,7 @@ impl Workspace {
         };
         if self.drag.is_some()
             || self.menu.is_some()
+            || self.text_edit.is_some()
             || !self.focus_handle.contains_focused(window, cx)
         {
             return;
@@ -304,6 +305,8 @@ impl Workspace {
                             world
                         };
                     }
+                    // Typed, never dragged.
+                    Drawing::Text { .. } => return,
                 }
             }
             Some(Drag::Erase { erased, last }) => {
@@ -898,6 +901,23 @@ impl Workspace {
             }
             return;
         }
+        // The field of a text on the canvas has the keyboard: Esc keeps the text, shortcuts run
+        // (one that takes the keyboard elsewhere keeps the text too), the rest is the field's.
+        if self.writing(window, cx) {
+            if e.keystroke.key == "escape" {
+                self.finish_text(window, cx);
+                cx.stop_propagation();
+            } else if let Some(command) =
+                command.filter(|c| !matches!(c, Command::Copy | Command::Paste))
+            {
+                self.command_key(e, Some(command), window, cx);
+                if !self.writing(window, cx) {
+                    self.keep_text();
+                }
+                cx.stop_propagation();
+            }
+            return;
+        }
         if self.picker.is_some() || command.is_some() {
             // While the picker is open, typing and shortcuts don't reach the terminal.
             self.command_key(e, command, window, cx);
@@ -1120,6 +1140,12 @@ impl Workspace {
         if self.tool == Tool::Select
             && let Some(index) = self.ink_at(world)
         {
+            if e.click_count == 2 && matches!(self.space.ink[index], Drawing::Text { .. }) {
+                self.begin_text(world, window, cx);
+                // The press would give the keyboard back to the canvas.
+                window.prevent_default();
+                return;
+            }
             self.space.selected_ink = Some(index);
             self.space.selected_wire = None;
             self.space.focused = None;

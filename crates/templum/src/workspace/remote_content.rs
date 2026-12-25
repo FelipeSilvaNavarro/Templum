@@ -105,13 +105,16 @@ pub(super) fn drawings_of(views: &[DrawingView]) -> Vec<Drawing> {
         .filter(|drawing| match drawing {
             Drawing::Stroke { points, .. } => points.iter().all(near),
             Drawing::Shape { from, to, .. } => near(from) && near(to),
+            Drawing::Text { at, extent, .. } => {
+                near(at)
+                    && near(&templum_canvas::Point::new(
+                        at.x + extent.w,
+                        at.y + extent.h,
+                    ))
+            }
         })
         .collect();
-    newest_drawings(&drawings, |drawing| match drawing {
-        Drawing::Stroke { points, .. } => points.len(),
-        Drawing::Shape { .. } => 2,
-    })
-    .to_vec()
+    newest_drawings(&drawings, Drawing::points).to_vec()
 }
 
 impl RemoteSpace {

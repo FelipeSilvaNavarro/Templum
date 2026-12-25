@@ -270,6 +270,7 @@ impl Workspace {
     /// What only makes sense on the canvas or in the grid ends when the workspace goes from one
     /// to the other: fading and popping blocks, a drag, a glide, the selection, a drawing tool.
     fn calm(&mut self) {
+        self.keep_text();
         self.space.calm();
         self.drag = None;
         self.press = None;

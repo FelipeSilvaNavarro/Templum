@@ -562,13 +562,15 @@ fn schemas_with_views() -> Value {
     all["AgentView"]["properties"]["role"] = maybe("string");
     all["State"]["properties"]["schedules"] = array(r("ScheduleView"));
     all["Notice"]["properties"]["automation"] = i();
-    // A drawing is a stroke (`points`) or a shape (`from`, `to`); `highlight` is left out when false.
+    // A drawing is a stroke (`points`) or a shape (`from`, `to`) or a text (`from`, `to`, `text`);
+    // `highlight` is left out when false.
     let point = || json!({ "type": "array", "items": { "type": "number" } });
     all["Drawing"] = view(&[("kind", s()), ("color", s()), ("width", kind("number"))]);
     all["Drawing"]["properties"]["highlight"] = b();
     all["Drawing"]["properties"]["points"] = array(point());
     all["Drawing"]["properties"]["from"] = point();
     all["Drawing"]["properties"]["to"] = point();
+    all["Drawing"]["properties"]["text"] = s();
     all["Remote"] = view(&[
         ("computer", maybe("string")),
         ("host", s()),
@@ -999,6 +1001,7 @@ mod tests {
                         points: vec![[0.0, 0.0], [1.0, 1.0]],
                         from: None,
                         to: None,
+                        text: String::new(),
                     },
                     DrawingView {
                         kind: "arrow".into(),
@@ -1008,6 +1011,16 @@ mod tests {
                         points: vec![],
                         from: Some([0.0, 0.0]),
                         to: Some([5.0, 5.0]),
+                        text: String::new(),
+                    },
+                    DrawingView {
+                        kind: "text".into(),
+                        color: "green".into(),
+                        width: 24.0,
+                        from: Some([0.0, 0.0]),
+                        to: Some([50.0, 30.0]),
+                        text: "Here".into(),
+                        ..Default::default()
                     },
                 ],
             })],

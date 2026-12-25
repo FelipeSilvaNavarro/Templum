@@ -511,8 +511,12 @@ impl Workspace {
                         .occlude()
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(|ws, e: &MouseDownEvent, _, cx| {
-                                ws.begin_ink(e);
+                            cx.listener(|ws, e: &MouseDownEvent, window, cx| {
+                                if ws.tool == Tool::Text {
+                                    ws.press_text(e, window, cx);
+                                } else {
+                                    ws.begin_ink(e);
+                                }
                                 cx.stop_propagation();
                                 cx.notify();
                             }),
@@ -522,6 +526,7 @@ impl Workspace {
                         .test_support(),
                 )
             })
+            .children(self.text_field(cx))
             // The Wire tool: a layer over the blocks takes the pointer, as a drawing tool's does.
             .when(self.tool == Tool::Wire && !tiled, |el| {
                 el.child(

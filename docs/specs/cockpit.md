@@ -45,7 +45,7 @@ motion and theme of the blocks that exist. Nothing leaves the window.
   (`CompletionProvider`, `HoverProvider`, `DefinitionProvider`); a later spec wires rust-analyzer and friends.
 - Hunk and line staging in Git, a commit graph, rebase and cherry-pick, submodules, GitHub pull requests.
 - Building images from a Dockerfile in the Docker block, remote Docker contexts, Kubernetes.
-- Drawing text labels, images and sticky colors; grouping blocks; connectors that follow blocks.
+- Drawing images and sticky colors; grouping blocks; connectors that follow blocks.
 - Workspace templates, archiving, sharing or exporting a workspace.
 - Collaborative editing of notes; notes outside a canvas.
 
@@ -158,11 +158,11 @@ separated by hairlines:
 |---|---|---|
 | Pointer | **Select** (`mouse-pointer-2`), **Hand** (`hand`), **Wire** (`cable`) | Select is the normal state. Hand pans with any drag and zooms with the wheel, over blocks too, like holding Alt ([navigation.md](navigation.md)); it stays on until Select is clicked or Esc is pressed. Wire wires two blocks ([connections.md](connections.md#wires)); it stays on until another tool is picked or Esc is pressed. |
 | Blocks | **Terminal** (`square-terminal`), **Note** (`sticky-note`), **Kanban** (`layout-dashboard`), **Editor** (`file-code-2`), **Git** (`git-branch`), **Docker** (`container`), **AI agent** (`bot`) | Adds that block at the viewport's center (beside what is there, as a new terminal does) and focuses it. Editor and Git first ask for a folder, as agents do. AI agent opens the agents menu above the button, the same list as the canvas menu. The tool goes back to Select at once. |
-| Drawing | **Pen** (`pencil`), **Highlighter** (`highlighter`), **Shapes** (`shapes`), **Eraser** (`eraser`) | Drawing tools stay on until Select is clicked or Esc is pressed. Shapes opens a small popover above the button: Line, Arrow, Rectangle, Ellipse; the chosen one becomes the tool and the button shows its icon. |
+| Drawing | **Pen** (`pencil`), **Highlighter** (`highlighter`), **Shapes** (`shapes`), **Text** (`type`), **Eraser** (`eraser`) | Drawing tools stay on until Select is clicked or Esc is pressed, but Text: it goes back to Select once a text is written. Shapes opens a small popover above the button: Line, Arrow, Rectangle, Ellipse; the chosen one becomes the tool and the button shows its icon. |
 
 - **Stroke options** appear as a second, smaller pill right above the toolbar while a drawing tool is on: the
   seven ink colors as swatches (the active one ringed) and three widths (thin, medium, thick). The highlighter
-  has one width. The eraser shows nothing.
+  has one width; for a text the widths are its font's sizes. The eraser shows nothing.
 - Hovering a button shows its tooltip, with its shortcut when it has one.
 - The active tool's button has the `card` fill and full-strength icon color, like the settings tabs.
 - **The title bar** loses the **+** and board buttons. The canvas's right-click menu **Add ▸** gains Note, Editor,
@@ -183,7 +183,7 @@ separated by hairlines:
   and pinch still zoom. With a drawing tool the wheel pans; with the hand it zooms.
 
 Architecture: `toolbar.rs` (new) draws it; `Workspace::tool: Tool` (`Select`, `Hand`, `Wire`, `Pen`, `Highlighter`,
-`Shape(ShapeKind)`, `Eraser`) and `Workspace::ink_style: (Color, Width)`. The agents submenu builder moves from
+`Shape(ShapeKind)`, `Text`, `Eraser`) and `Workspace::ink_style: (Color, Width)`. The agents submenu builder moves from
 `menu.rs`'s canvas arm into a function both call.
 
 ## 4. Drawing
@@ -200,12 +200,14 @@ involved, so terminals under them keep working.
 | Highlighter | Freehand | A stroke drawn 16 world units wide at 35% opacity, under the pen strokes (highlighters are painted first). |
 | Line, Arrow | From press to release | A straight segment; an arrow adds a head at the release end: two lines at 30°, `max(10, 4 × width)` long. Holding Shift snaps the angle to multiples of 45°. |
 | Rectangle, Ellipse | From press to release | The shape inside that rect. Holding Shift makes it a square or a circle. |
-| Eraser | Freehand | Removes every stroke or shape the pointer passes within `6 / zoom` world units of. |
+| Text | A click | A field opens there, its first line centered on the pointer, in the interface's font at the size it will be drawn. Enter starts a line; no line wraps. Esc, a press outside, another tool, another workspace, grid mode and quitting keep the text, as one undo step; a blank one is dropped. The colors and sizes change it while it is written. A click on a text edits it, and so does a double click with Select; emptied, it is deleted. At most 5,000 characters. |
+| Eraser | Freehand | Removes every stroke, shape or text the pointer passes within `6 / zoom` world units of. |
 
 - **Colors:** seven, by name, resolved from the active theme so drawings follow it: `foreground`, `red`,
   `yellow`, `green`, `cyan`, `blue`, `magenta` (the six kanban label colors plus the foreground).
 - **Widths:** thin 2, medium 4, thick 8 world units; the highlighter 16. Drawn at `width × zoom` on screen, never
-  under 1 px.
+  under 1 px. A text's font is 16, 24 or 40 world units, its lines 1.25 times that apart; under 2 px on screen it
+  isn't drawn.
 - A stroke under 2 points, or a shape smaller than 2 world units, is dropped on release.
 - **While drawing,** the stroke so far is painted every frame.
 
@@ -234,11 +236,14 @@ ignores it (`version` stays 1):
   { "kind": "arrow", "color": "foreground", "width": 2, "from": [0, 0], "to": [120, 40] },
   { "kind": "rect", "color": "blue", "width": 2, "from": [0, 0], "to": [200, 100] },
   { "kind": "ellipse", "color": "blue", "width": 2, "from": [0, 0], "to": [200, 100] },
-  { "kind": "line", "color": "green", "width": 2, "from": [0, 0], "to": [50, 50] }
+  { "kind": "line", "color": "green", "width": 2, "from": [0, 0], "to": [50, 50] },
+  { "kind": "text", "color": "blue", "width": 24, "from": [0, 0], "to": [80, 60], "text": "Release\nplan" }
 ]
 ```
 
-Unknown colors become `foreground`; a point that isn't a finite number drops its drawing; a width is clamped
+A text's `width` is its font's size, and `from` and `to` its box as it was measured when written: it is what a click
+hits. A Templum from before texts drops them. Unknown colors become `foreground`; a point that isn't a finite number
+drops its drawing; a width is clamped
 to 1 … 64. Drawings are saved by the 5-second snapshot with everything else.
 
 ### Performance

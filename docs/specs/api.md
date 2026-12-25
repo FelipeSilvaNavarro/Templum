@@ -300,7 +300,8 @@ The state, in short (*the designer's call*; the OpenAPI document has every field
   and the notes no block shows that were last open in a workspace (`closed_in` in `notes.json`), with no text and
   `workspace` that workspace's id (kanban card 204); `checklists` the checklists a checklist block shows (that block has
   `checklist`: the id); `drawings` one item per workspace with ink, its id the workspace's, in paint order as the
-  canvas file keeps them, at most 2,000 drawings and 100,000 points (a shape counts 2), the oldest left out past
+  canvas file keeps them, at most 2,000 drawings and 100,000 points (a shape counts 2, a text one per
+  byte), the oldest left out past
   either. A limited token sees the notes and checklists its visible blocks show, the notes last closed in its
   workspaces, and the drawings of its workspaces.
 

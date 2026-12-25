@@ -1,9 +1,10 @@
 //! Painting the drawings above the blocks, and the stroke options. See docs/specs/cockpit.md,
 //! section 4.
 
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    BorderStyle, Bounds, Hsla, Path, PathBuilder, PathStyle, PathVertex, Pixels, StrokeOptions,
-    Window, outline, point, px, size,
+    App, BorderStyle, Bounds, Font, Hsla, Path, PathBuilder, PathStyle, PathVertex, Pixels,
+    ShapedLine, StrokeOptions, TextAlign, TextRun, Window, font, outline, point, px, size,
 };
 use lyon_tessellation::{LineCap, LineJoin};
 use templum_canvas::{Camera, Color, Drawing, Point, Rect, ShapeKind, Size, ZOOM_STEPS, simplify};
@@ -31,6 +32,15 @@ impl Width {
         }
     }
 
+    /// A text's font size, world units.
+    pub fn text_size(self) -> f32 {
+        match self {
+            Width::Thin => 16.0,
+            Width::Medium => 24.0,
+            Width::Thick => 40.0,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Width::Thin => "thin",
@@ -55,6 +65,10 @@ const TOLERANCE_PX: f32 = 0.25;
 /// pointed joins.
 const THIN_PX: f32 = 2.0;
 const ROUND_JOIN_PX: f32 = 6.0;
+/// A text's line height, times its font's size.
+pub(crate) const TEXT_LINE: f32 = 1.25;
+/// A text whose font is smaller than this on screen (pixels) isn't drawn: it can't be read.
+const MIN_TEXT_PX: f32 = 2.0;
 /// Drawings built again per frame after the zoom reached another step; the others are drawn
 /// scaled from their previous step's paths until their turn.
 const REBUILDS: usize = 24;
@@ -228,6 +242,90 @@ fn append(
     }
 }
 
+/// The font of the texts on the canvas: the interface's.
+pub(crate) fn text_font(cx: &App) -> Font {
+    font(cx.theme().font_family.clone())
+}
+
+/// `text`'s lines in a font `size` pixels high.
+fn shape(text: &str, size: f32, font: &Font, color: Hsla, window: &Window) -> Vec<ShapedLine> {
+    let line = |line: &str| {
+        let run = TextRun {
+            len: line.len(),
+            font: font.clone(),
+            color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        window
+            .text_system()
+            .shape_line(line.to_string().into(), px(size), &[run], None)
+    };
+    text.split('\n').map(line).collect()
+}
+
+/// The box `text` fills in a font of `size`, world units.
+pub(crate) fn measure(text: &str, size: f32, font: &Font, window: &Window) -> Size {
+    let lines = shape(text, size, font, gpui_kit::black(), window);
+    let w = lines.iter().map(|l| f32::from(l.width)).fold(0.0, f32::max);
+    Size::new(w, lines.len() as f32 * size * TEXT_LINE)
+}
+
+/// A line of a text, where it goes in the window and its height there.
+pub(crate) struct TextLine {
+    line: ShapedLine,
+    at: gpui_kit::Point<Pixels>,
+    height: Pixels,
+}
+
+impl TextLine {
+    pub fn paint(&self, window: &mut Window, cx: &mut App) {
+        // A glyph that can't be rasterized is left out.
+        let _ = (self.line).paint(self.at, self.height, TextAlign::Left, None, window, cx);
+    }
+}
+
+/// The texts in the viewport, shaped, but for `hidden`: the one being edited, which its field
+/// shows. `bounds` is the layer's, in window coordinates.
+pub(crate) fn text_lines(
+    drawings: &[Drawing],
+    hidden: Option<usize>,
+    camera: &Camera,
+    theme: &Theme,
+    font: &Font,
+    bounds: Bounds<Pixels>,
+    window: &Window,
+) -> Vec<TextLine> {
+    let z = camera.zoom();
+    let viewport = Size::new(f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let mut out = Vec::new();
+    for (i, d) in drawings.iter().enumerate() {
+        let Drawing::Text {
+            at,
+            size,
+            color,
+            text,
+            ..
+        } = d
+        else {
+            continue;
+        };
+        if hidden == Some(i) || size * z < MIN_TEXT_PX || !visible(d, camera, viewport) {
+            continue;
+        }
+        let height = px(size * z * TEXT_LINE);
+        let start = to_screen(camera, bounds, *at);
+        let lines = shape(text, size * z, font, color_of(*color, theme, false), window);
+        out.extend(lines.into_iter().enumerate().map(|(n, line)| TextLine {
+            line,
+            at: point(start.x, start.y + height * n as f32),
+            height,
+        }));
+    }
+    out
+}
+
 fn is_highlight(d: &Drawing) -> bool {
     matches!(
         d,
@@ -268,6 +366,8 @@ fn build(d: &Drawing, z: f32) -> Option<Path<Pixels>> {
             .with_line_join(join),
     ));
     match d {
+        // Not a path: `text_lines`.
+        Drawing::Text { .. } => return None,
         Drawing::Stroke { points, .. } => {
             // Points closer on screen than a couple of pixels add vertices, not shape.
             let points = simplify(points, POINT_PX / z);

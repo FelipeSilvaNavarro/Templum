@@ -387,8 +387,9 @@ Notes closed before this version are listed to no one through the API (they stay
 A note block has `notes`: `{"tabs": [7, 9], "shown": 7}`. `checklists` holds the checklists a checklist block
 shows; a checklist block that shows one has `checklist`: its id. `drawings` holds one item per workspace with ink, its
 id the workspace's: its drawings in paint order, as the canvas file keeps them (`kind` `stroke` with `points`, or
-`line`, `arrow`, `rect`, `ellipse` with `from` and `to`; `color` by name; `width`; `highlight`), at most 2,000
-drawings and 100,000 points (a shape counts 2), the oldest left out past either. `edit_item` (`block`, `item`, `text`)
+`line`, `arrow`, `rect`, `ellipse` with `from` and `to`, or `text` with `text`, its box `from` and `to` and its font's
+size as `width`; `color` by name; `width`; `highlight`), at most 2,000 drawings and 100,000 points (a shape counts 2, a
+text one per byte), the oldest left out past either. `edit_item` (`block`, `item`, `text`)
 and `delete_item` (`block`, `item`; control) change or delete an item of the checklist a checklist block shows, any
 block your token sees; each is one step of the checklist's Ctrl+Z. `edit_checklist` (`block`, then `name`, or `item`
 with `before`: an item of the checklist it goes just before, or `"end"`, or both; control) renames that checklist
